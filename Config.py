@@ -36,7 +36,7 @@ LIME_LED_PIN = None
 
 
 # Hardware Configuration Flags
-PWM_FLAG = False
+PWM_FLAG = True
 print("Attention: Training is now using ", "PWM buzzer." if PWM_FLAG else "non-PWM buzzer.")
 
 HIGH_LEVEL_TRIGGER = True
