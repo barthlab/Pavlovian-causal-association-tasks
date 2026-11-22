@@ -28,7 +28,7 @@ ENCODER_B_PIN = 18
 MICROSCOPE_TTL_PULSE = 11
 VIDEO_TTL_PULSE = 12
 
-BUZZER_PIN = None #33  # make sure it's PWM pin
+BUZZER_PIN = 33  #33  # make sure it's PWM pin
 LICKPORT_PIN = 29
 
 BLUE_LED_PIN = 37
