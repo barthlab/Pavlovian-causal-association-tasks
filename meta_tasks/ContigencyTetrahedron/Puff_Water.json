@@ -5,7 +5,7 @@
     "Timeline", [
       ["Sleep", 10],
       ["Trials", {
-        "total_duration": 600,
+        "total_duration": 3600,
         "trial_content": [
           "Timeline",[
             ["BeamBreak", 5],
