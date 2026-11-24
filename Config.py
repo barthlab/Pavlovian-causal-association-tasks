@@ -52,6 +52,7 @@ os.makedirs(SAVE_DIR, exist_ok=True)
 # Timing Parameters
 RESPONSE_WINDOW_CHECKING_DT = 0.01  # Seconds
 FOREVER_LOOP_WARNING_DT = 20  # Seconds
+BEAM_BREAK_DEBOUNCE_DT = 0.01  # Seconds
 PURETONE_HZ = 8000
 LICKING_MAXIMUM_FREQUENCY = 20  # Hz
 
