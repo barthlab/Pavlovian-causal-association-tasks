@@ -8,7 +8,7 @@
         "total_duration": 3600,
         "trial_content": [
           "Timeline",[
-            ["BeamBreak", 5],
+            ["BeamBreak", 2],
             ["Sleep", [1.2, 1.8]],
             ["Choice", [
               ["AAA", ["Timeline", [
