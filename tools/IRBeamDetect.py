@@ -42,7 +42,7 @@ class BeamBreakDetector:
         # if self.beampin.get_input() == GPIO.LOW:
         #     time.sleep(Config.BEAM_BREAK_DEBOUNCE_DT)
         current_state = self.beampin.get_input()
-        if current_state == GPIO.LOW:
+        if current_state == GPIO.HIGH:
             self.history.append([GetTime()])
 
     def wait_for_break(self) -> float:
