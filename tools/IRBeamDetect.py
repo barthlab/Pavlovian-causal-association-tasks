@@ -31,7 +31,6 @@ class BeamBreakDetector:
         )
 
         self.history = []
-        self._break_started_ms = None
         self.writer = CSVFile(path.join(Config.SAVE_DIR, f"BEAM_{exp_name}.csv"), ["time", ])
 
         self.beampin.add_event_detect(GPIO.BOTH, callback=self.register_history)
@@ -41,11 +40,9 @@ class BeamBreakDetector:
         """Record the start of a completed break if it exceeded the debounce interval."""
         now_ms = GetTime()
         if self.beampin.get_input() == GPIO.LOW:
-            self._break_started_ms = now_ms
-        elif self._break_started_ms is not None:
-            if now_ms > self._break_started_ms + Config.BEAM_BREAK_DEBOUNCE_DT * 1000:
-                self.history.append([self._break_started_ms])
-            self._break_started_ms = None
+            time.sleep(Config.BEAM_BREAK_DEBOUNCE_DT)
+            if self.beampin.get_input() == GPIO.LOW:
+                self.history.append([now_ms])
 
     def wait_for_break(self) -> float:
         """Return immediately if LOW, otherwise wait for a completed valid break.
