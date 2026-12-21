@@ -11,10 +11,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CT_MIN_B = 0.20
-# The last three positions are fixed: R<n>_<three digits>_A<n>B<n>O<n>.
+CT_MAX_RESOLUTION = 20
+# The last three positions are fixed: R<n>_<sorted index>_A<n>B<n>O<n>.
 CT_PATTERN = re.compile(
-    r"^(?P<task>[A-Za-z][A-Za-z0-9_-]*)_R(?P<n>[1-9])_"
-    r"(?P<index>\d{3})_A(?P<a>\d)B(?P<b>\d)O(?P<o>\d)$"
+    r"^(?P<task>[A-Za-z][A-Za-z0-9_-]*)_R(?P<n>[1-9]|1[0-9]|20)_"
+    r"(?P<index>\d{3}|[1-9]\d{3})_"
+    r"A(?P<a>\d|[12]\d)B(?P<b>\d|[12]\d)O(?P<o>\d|[12]\d)$"
 )
 
 
@@ -46,8 +48,8 @@ def configurations(task: str, resolution: int) -> list[TaskConfig]:
     """All valid configs at resolution n, in O-A-B lexicographic order."""
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", task):
         raise ValueError("task must start with a letter and contain only letters, digits, '_' or '-'")
-    if not 1 <= resolution <= 9:
-        raise ValueError("R must be 1..9 because the requested ID format has one digit")
+    if not 1 <= resolution <= CT_MAX_RESOLUTION:
+        raise ValueError(f"R must be 1..{CT_MAX_RESOLUTION}")
     n = resolution
     triples = (
         (o, a, b)
@@ -70,7 +72,7 @@ def encode(task: str, resolution: int, a: int, b: int, overlap: int) -> TaskConf
 def parse(name: str) -> TaskConfig:
     match = CT_PATTERN.fullmatch(name)
     if not match:
-        raise ValueError("Invalid format; expected TASK_Rn_###_AaBbOo (one-digit counts)")
+        raise ValueError("Invalid format; expected TASK_Rn_###_AaBbOo (R up to 20, counts up to 20)")
     fields = match.groupdict()
     actual = encode(fields['task'], int(fields['n']), int(fields['a']),
                     int(fields['b']), int(fields['o']))
@@ -137,6 +139,11 @@ def visualize_resolution(items: list[TaskConfig], dest: Path) -> None:
     tile_w = min(30, (content_w - (n-1)*tile_gap) / n)
     tile_h = 21
     tile_labels = {'Both': 'AB', 'A only': 'A', 'B only': 'B', 'Neither': '-'}
+    preferred_tile_label_size = 7
+    widest_label = max(pdf.stringWidth(label, 'Helvetica-Bold', preferred_tile_label_size)
+                       for label in tile_labels.values())
+    tile_label_size = min(preferred_tile_label_size,
+                          preferred_tile_label_size * tile_w / widest_label)
 
     for start in range(0, len(items), per_page):
         page_no = start//per_page + 1
@@ -172,7 +179,7 @@ def visualize_resolution(items: list[TaskConfig], dest: Path) -> None:
                 pdf.setFillColor(HexColor(CT_PALETTE[kind]))
                 pdf.roundRect(tile_x, tile_y, tile_w, tile_h, 3, fill=1, stroke=0)
                 pdf.setFillColor(white)
-                pdf.setFont('Helvetica-Bold', 7)
+                pdf.setFont('Helvetica-Bold', tile_label_size)
                 pdf.drawCentredString(tile_x + tile_w/2, tile_y + 8, tile_labels[kind])
             name = c.name
             name_width = pdf.stringWidth(name, 'Helvetica-Bold', preferred_name_size)
@@ -190,12 +197,14 @@ def visualize_resolution(items: list[TaskConfig], dest: Path) -> None:
 def main():
     output_dir = Path(os.path.dirname(__file__), 'output')
     os.makedirs(output_dir, exist_ok=True)
-    for n in (3, 4, 5, 6, 7, 8):
+    for n in (3, 4, 5, 6, 7, 8, 20):
         items = configurations('Default', n)        
         stem = f'Default_R{n}'
         export_csv(items, output_dir/f'{stem}_reference.csv')
         visualize_resolution(items, output_dir/f'{stem}_R{n}.pdf')
-
+    for n in range(1, 21):
+        for config in configurations("Default", n):
+            assert parse(config.name) == config, f"Failed for config: {config.name}"
     
 if __name__ == '__main__':
     main()
