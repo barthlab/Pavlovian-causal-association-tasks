@@ -41,6 +41,7 @@ class BeamBreakDetector:
         """Record the start of a completed break if it exceeded the debounce interval."""
         now_ms = GetTime()
         current_state = self.beampin.get_input()
+        print(f"Current state: {current_state}, Break started: {self._break_started_ms} , Now: {now_ms}")
         if self._break_started_ms is None: 
             if current_state == GPIO.LOW:
                 self._break_started_ms = now_ms
