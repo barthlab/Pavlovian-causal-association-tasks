@@ -569,8 +569,9 @@ def GetModules(module_name: str, exp_name: str, meta_ID: Optional[str] = None, *
 
 
 if __name__ == "__main__":
+    x = GetModules("acc50mattNEw", "test_file")
     # x = GetModules("beambreak_sat50", "test_file")
-    x = GetModules("PW_R20_1549_A16B18O16", "test_file", meta_ID="CT")
+    # x = GetModules("PW_R20_1549_A16B18O16", "test_file", meta_ID="CT")
 
     t0 = time.time()
     for _command in x.run():

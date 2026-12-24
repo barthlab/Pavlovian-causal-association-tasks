@@ -1,0 +1,27 @@
+{
+  "task_name": "sensory association 50% water passive",
+  "task_rng": "default",
+  "task_content": [
+    "Timeline", [
+      ["Sleep", 50],
+      ["Trials", {
+        "total_duration": 485,
+        "trial_content": [
+          "Timeline",[
+            ["Buzzer", 0.2],
+            ["Sleep", [3.2, 3.8]],
+            ["Choice", [
+              [0.5, ["Timeline", [
+                ["Water", 0.03]
+              ]]],
+              [0.5, ["Timeline", [
+                ["NoWater", 0.03]
+              ]]]]],
+            ["Sleep", [5, 7]]
+          ]
+        ]
+      }],
+      ["Sleep", 50]
+    ]
+  ]
+}
