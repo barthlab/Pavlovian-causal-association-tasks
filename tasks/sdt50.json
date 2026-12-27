@@ -1,6 +1,6 @@
 {
   "task_name": "sensory association 50% water passive",
-  "task_rng": "default",
+  "task_rng": "deficit",
   "task_content": [
     "Timeline", [
       ["Sleep", 50],

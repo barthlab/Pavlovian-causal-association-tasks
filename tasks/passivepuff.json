@@ -1,6 +1,6 @@
 {
   "task_name": "50:50 Air Puffs",
-  "task_rng": "default",
+  "task_rng": "deficit",
   "task_content": [
     "Timeline", [
       ["Sleep", 100],

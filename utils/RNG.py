@@ -108,6 +108,103 @@ class RepulsivePRNG:
                 return candidate
 
 
+def _normalise_probabilities(probabilities) -> np.ndarray:
+    """Return validated probabilities as a one-dimensional numpy array."""
+    p = np.asarray(probabilities, dtype=float)
+    if p.ndim != 1 or p.size == 0:
+        raise ValueError("probabilities must be a non-empty one-dimensional sequence.")
+    if not np.all(np.isfinite(p)) or np.any(p < 0):
+        raise ValueError("probabilities must be finite and non-negative.")
+    total = float(p.sum())
+    if not np.isclose(total, 1.0):
+        raise ValueError(f"probabilities must sum to 1, got {total}.")
+    return p / total
+
+
+class DeficitSampler:
+    """Categorical sampler that keeps cumulative counts near their expectation.
+
+    For draw number ``t`` (starting at zero), every category ``i`` gets weight
+
+        p_i * exp(strength * (t * p_i - count_i))
+
+    and the next category is sampled from those normalised weights. Categories
+    that are behind their expected count are boosted; categories that are ahead
+    are suppressed. ``strength=0`` recovers ordinary i.i.d. categorical
+    sampling. Higher strengths make the sequence increasingly regular; this is
+    a deliberately anti-streaky process, not an i.i.d. generator.
+
+    Counts persist for the lifetime of the sampler, so one sampler should be
+    used per logical choice site (each stream in ``NumberGenerator`` gets one).
+    """
+
+    def __init__(
+        self,
+        probabilities,
+        strength: float = 0.5,
+        rng_instance: np.random.Generator | None = None,
+    ):
+        if not np.isfinite(strength) or strength < 0:
+            raise ValueError("strength must be a finite, non-negative number.")
+        if rng_instance is None:
+            rng_instance = np.random.default_rng()
+
+        self._p = _normalise_probabilities(probabilities)
+        self._strength = float(strength)
+        self._rng = rng_instance
+        self._counts = np.zeros(self._p.size, dtype=np.int64)
+        self._draws = 0
+
+        self._log_p = np.full(self._p.size, -np.inf)
+        positive = self._p > 0
+        self._log_p[positive] = np.log(self._p[positive])
+
+    @property
+    def probabilities(self) -> np.ndarray:
+        """The fixed nominal probabilities (a copy)."""
+        return self._p.copy()
+
+    @property
+    def counts(self) -> np.ndarray:
+        """Counts accumulated so far (a copy)."""
+        return self._counts.copy()
+
+    @property
+    def draws(self) -> int:
+        """Number of categories drawn so far."""
+        return self._draws
+
+    def current_weights(self) -> np.ndarray:
+        """Probabilities for the next draw after applying the deficit tilt."""
+        deficits = self._draws * self._p - self._counts
+        logits = self._log_p + self._strength * deficits
+
+        # Subtract the maximum before exponentiation to keep weights in range.
+        logits -= np.max(logits)
+        weights = np.exp(logits)
+        return weights / weights.sum()
+
+    def sample(self) -> tuple[int, float, np.ndarray]:
+        """Draw a category.
+
+        Returns:
+            A tuple ``(index, uniform, used_probabilities)``. ``uniform`` is the
+            internal uniform used for inverse-CDF sampling, and
+            ``used_probabilities`` are the adjusted weights for this draw.
+        """
+        weights = self.current_weights()
+        uniform = float(self._rng.random())
+
+        cdf = np.cumsum(weights)
+        cdf[-1] = 1.0
+        index = int(np.searchsorted(cdf, uniform, side="right"))
+        index = min(index, weights.size - 1)
+
+        self._counts[index] += 1
+        self._draws += 1
+        return index, uniform, weights
+
+
 class CyclicNoisePRNG:
     """A deterministic cyclic RNG with optional wraparound noise."""
 
@@ -138,16 +235,27 @@ class CyclicNoisePRNG:
 
 
 class NumberGenerator:
-    """Unified random number generator supporting standard and repulsive algorithms."""
+    """Unified random number generator for uniform and categorical draws.
+
+    Supported generator types:
+
+    * ``'default'``: ordinary independent uniforms.
+    * ``'repulsive'``: uniforms repelled from recent outputs.
+    * ``'deficit'``: deficit-weighted categorical choices (use
+      :meth:`choose_from_probs`, not :meth:`random_from_stream`).
+    * ``'cycleN'``: deterministic cyclic uniforms with optional noise.
+    """
 
     def __init__(self, generator_type: str, dimension: int = 10, **kwargs):
         """Initialize the number generator.
 
         Args:
-            generator_type: Type of generator ('default', 'repulsive', or 'cycleN', e.g., 'cycle2').
+            generator_type: Type of generator ('default', 'repulsive', 'deficit',
+                or 'cycleN', e.g., 'cycle2').
             dimension: Number of independent streams to create.
-            **kwargs: Additional arguments for the 'repulsive' generator, e.g.,
-                      history_size=10, concentration=5.0, decay=0.75, sigma=0.1.
+            **kwargs: Additional generator arguments. Repulsive accepts
+                      history_size, concentration, and decay; deficit accepts
+                      strength; cycleN accepts sigma.
 
         Raises:
             ValueError: If dimension is not a positive integer or generator_type is invalid.
@@ -178,11 +286,21 @@ class NumberGenerator:
                     rng_instance=rng
                 ) for rng in self._child_rngs
             ]
+        elif self.generator_type == 'deficit':
+            # Categorical samplers are created lazily when the caller supplies
+            # that choice's probabilities for the first time.
+            strength = float(kwargs.get('strength', 1))
+            if not np.isfinite(strength) or strength < 0:
+                raise ValueError("strength must be a finite, non-negative number.")
+            self._deficit_strength = strength
+            self._deficit_samplers = {}
+            self._generators = self._child_rngs
         elif self.generator_type.startswith('cycle'):
             cycle_match = re.fullmatch(r"cycle(\d+)", self.generator_type)
             if not cycle_match:
                 raise ValueError(
-                    "Invalid generator type. Use 'default', 'repulsive', or 'cycleN' (e.g., 'cycle2')."
+                    "Invalid generator type. Use 'default', 'repulsive', 'deficit', "
+                    "or 'cycleN' (e.g., 'cycle2')."
                 )
 
             cycle_size = int(cycle_match.group(1))
@@ -195,7 +313,8 @@ class NumberGenerator:
             ]
         else:
             raise ValueError(
-                f"Invalid generator type. Choose 'default', 'repulsive', or 'cycleN', got {generator_type}."
+                "Invalid generator type. Choose 'default', 'repulsive', 'deficit', "
+                f"or 'cycleN', got {generator_type}."
             )
 
     def random_from_stream(self, stream_id: int) -> float:
@@ -213,7 +332,53 @@ class NumberGenerator:
         if not (0 <= stream_id < self.dimension):
             raise IndexError(f"stream_id must be between 0 and {self.dimension - 1}.")
 
+        if self.generator_type == 'deficit':
+            raise RuntimeError(
+                "The deficit generator is categorical. "
+                "Use choose_from_probs(stream_id, probabilities) instead."
+            )
+
         return self._generators[stream_id].random()
+
+    def choose_from_probs(self, stream_id: int, probabilities) -> tuple[int, float, np.ndarray]:
+        """Sample a category from nominal probabilities.
+
+        For the default, repulsive, and cycle generators this preserves the
+        existing behaviour: draw one uniform from the stream and map it through
+        the nominal CDF. For the deficit generator it uses
+        :class:`DeficitSampler` for that stream.
+
+        Returns:
+            ``(category_index, uniform, effective_probabilities)``. The last
+            item is useful for logging: it is the nominal probability vector for
+            uniform-based generators, and the deficit-adjusted weights for the
+            deficit generator.
+        """
+        if not (0 <= stream_id < self.dimension):
+            raise IndexError(f"stream_id must be between 0 and {self.dimension - 1}.")
+
+        p = _normalise_probabilities(probabilities)
+
+        if self.generator_type == 'deficit':
+            sampler = self._deficit_samplers.get(stream_id)
+            if sampler is None:
+                sampler = DeficitSampler(
+                    p,
+                    strength=self._deficit_strength,
+                    rng_instance=self._child_rngs[stream_id],
+                )
+                self._deficit_samplers[stream_id] = sampler
+            elif not np.allclose(sampler.probabilities, p, rtol=0.0, atol=1e-12):
+                raise ValueError(
+                    f"Stream {stream_id} is already bound to different "
+                    "probabilities. Use a different stream for a different choice."
+                )
+            return sampler.sample()
+
+        uniform = self.random_from_stream(stream_id)
+        choice_index = int(np.searchsorted(np.cumsum(p), uniform))
+        choice_index = min(choice_index, p.size - 1)
+        return choice_index, uniform, p
     
 
 if __name__ == '__main__':

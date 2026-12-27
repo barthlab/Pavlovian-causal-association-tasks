@@ -42,7 +42,10 @@ class TaskInstance:
         self.task_name = self.module_json["task_name"]
 
         # Random number generator
-        self.rng = NumberGenerator(self.module_json.get("task_rng", "default").lower())
+        self.rng = NumberGenerator(
+            self.module_json.get("task_rng", "default").lower(),
+            **self.module_json.get("task_rng_params", {}),
+        )
         self.stream_dict = {}
 
         # Lick detector
@@ -386,13 +389,15 @@ class TaskInstance:
                 # Probabilistically selects and executes one of several branches
                 choice_hash_key = get_short_hash(tmp_value)
                 stream_id = self.stream_dict.setdefault(choice_hash_key, len(self.stream_dict))
-                rx = self.rng.random_from_stream(stream_id)
 
                 probs = [tmp_choice[0] for tmp_choice in tmp_value]
-                assert np.isclose(sum(probs), 1.0), "Probabilities in 'Choice' must sum to 1. Got: {}".format(sum(probs))
-                choice_index = np.searchsorted(np.cumsum(probs), rx)
+                choice_index, rx, used_probs = self.rng.choose_from_probs(stream_id, probs)
                 
-                print(f"Choice: {rx:.3f}, Stream {stream_id}, Compared to {probs}, Chose {choice_index}th option.")
+                print(
+                    f"Choice: u={rx:.3f}, Stream {stream_id}, "
+                    f"weights={np.array2string(used_probs, precision=3)}, "
+                    f"Chose {choice_index}th option."
+                )
                 yield from recursive_run(tmp_value[int(choice_index)][1])
 
             elif tmp_key == "Response":
@@ -569,7 +574,7 @@ def GetModules(module_name: str, exp_name: str, meta_ID: Optional[str] = None, *
 
 
 if __name__ == "__main__":
-    x = GetModules("acc50mattNEw", "test_file")
+    x = GetModules("acc50", "test_file")
     # x = GetModules("beambreak_sat50", "test_file")
     # x = GetModules("PW_R20_1549_A16B18O16", "test_file", meta_ID="CT")
 
