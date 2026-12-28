@@ -289,7 +289,7 @@ class NumberGenerator:
         elif self.generator_type == 'deficit':
             # Categorical samplers are created lazily when the caller supplies
             # that choice's probabilities for the first time.
-            strength = float(kwargs.get('strength', 1))
+            strength = float(kwargs.get('strength', 0.5))
             if not np.isfinite(strength) or strength < 0:
                 raise ValueError("strength must be a finite, non-negative number.")
             self._deficit_strength = strength

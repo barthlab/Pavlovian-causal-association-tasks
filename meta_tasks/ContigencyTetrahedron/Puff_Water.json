@@ -1,6 +1,6 @@
 {
   "task_name": "Poke initiated puff water contingency task",
-  "task_rng": "default",
+  "task_rng": "deficit",
   "task_content": [
     "Timeline", [
       ["Sleep", 10],
