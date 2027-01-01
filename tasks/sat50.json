@@ -11,14 +11,14 @@
             ["Buzzer", 0.2],
             ["Sleep", [1.2, 1.8]],
             ["Choice", [
-              [0.8, ["Timeline", [
+              [0.5, ["Timeline", [
                 ["VerticalPuff", 0.5],
-                ["Sleep", 1.0],
+                ["Sleep", 1.5],
                 ["Water", 0.02]
               ]]],
-              [0.2, ["Timeline", [
+              [0.5, ["Timeline", [
                 ["Blank", 0.5],
-                ["Sleep", 1.0],
+                ["Sleep", 1.5],
                 ["NoWater", 0.02]
               ]]]]],
             ["Sleep", [5, 7]]
